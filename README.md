@@ -17,6 +17,9 @@
   - `VRAM <= 26 GB`（如 L4 24GB）：自动拉取 **3B FP8**（`seedvr2_ema_3b_fp8_e4m3fn.safetensors`）；
   - `VRAM > 26 GB`（如 A100 40GB / 80GB）：自动拉取 **7B FP16**（`seedvr2_ema_7b_fp16.safetensors`）；
   - 均搭配 `ema_vae_fp16.safetensors`。
+- **免费画风锁（开源二次元底模 + 自定义画风 LoRA 槽位 + IP-Adapter 单图风格参考）**：
+  - `ENABLE_ANIME_SDXL = True`：自动下载公开开源二次元底模 `NoobAI-XL-v1.1.safetensors`（约 7.11 GB / 6.62 GiB，标准 eps-pred SDXL，兼容主流 Illustrious / NoobAI / SDXL 画风 LoRA），并自动挂载 `AI_Models/custom_style_loras` → `ComfyUI/models/loras/custom_style_loras` 自定义画风 LoRA 槽位；
+  - `ENABLE_STYLE_REF = True`：集成 `cubiq/ComfyUI_IPAdapter_plus`，拉取 SDXL 风格适配器 `ip-adapter-plus_sdxl_vit-h.safetensors` 与官方配套编码器 `CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors`，塞入 1 张画风母图即可免训练迁移并保持画风一致。
 - **工程可靠性加固**：
   - **原子断点校验 + 空间预检**：基于 `.aria2` 与 `.downloading` 状态标记防止半截坏包被误判为已缓存，下载前校验剩余磁盘空间；
   - **CUDA 12.x & SM 算力自动分档**：自动识别 GPU 算力（`SM >= 8.9` 原生 FP8、`SM >= 7.5` + `CUDA >= 12` 使用 `int8_convrot`）与 `A100_80G_FULL` / `A100_40G_BALANCED` / `L4_24G_QUANT` 精度档位；
@@ -68,13 +71,26 @@ comfyui-cloud-studio-v3/
 - `STORAGE_MODE`：`drive_cache`（缓存到 Google Drive `AI_Models/`，重开复用）或 `colab_local_fast`（仅用 Colab 本地高速盘，不强制挂载 Drive）。
 - `FAST_BOOT_SKIP_UPDATE`：设为 `True` 时，若检测到 ComfyUI 与插件的 `.cloud_studio_deps_ok` 标记完整，跳过更新与依赖重装以缩短冷启动耗时。
 - `ENABLE_SAGE_ATTENTION`：可选开启 SageAttention 加速（安装或启动失败会自动回退默认注意力）。
-- 模型与功能开关：`INSTALL_KREA2_TURBO`、`INSTALL_KREA2_STYLE_LORAS`、`INSTALL_MOSS_IMAGE`、`INSTALL_H3_FL2VA`、`INSTALL_H3_REF2VA`、`INSTALL_H3_IMAGE`、`INSTALL_H3_TURBO_LORAS`、`INSTALL_RMBG_CUTOUT`、`ENABLE_UPSCALE`、`ENABLE_VFI_RIFE`、`ENABLE_SEEDVR2`。
+- 模型与功能开关：`INSTALL_KREA2_TURBO`、`INSTALL_KREA2_STYLE_LORAS`、`INSTALL_MOSS_IMAGE`、`INSTALL_H3_FL2VA`、`INSTALL_H3_REF2VA`、`INSTALL_H3_IMAGE`、`INSTALL_H3_TURBO_LORAS`、`INSTALL_RMBG_CUTOUT`、`ENABLE_UPSCALE`、`ENABLE_VFI_RIFE`、`ENABLE_SEEDVR2`、`ENABLE_ANIME_SDXL`、`ENABLE_STYLE_REF`。
 
 ### 3. Cell 2 常用开关
 
 - `TUNNEL_MODE`：默认 `cloudflared_http2`（稳定性好），备选 `pinggy_443`。
 - `VRAM_GUARD_MODE`：默认 `auto` 自动匹配显存策略，也可手动强制指定。
 - `KEEP_ALIVE_SPIN`：设为 `True` 后每 15 秒检查隧道健康并在断线时自动重连，每 5 分钟打印一次显存心跳。
+
+---
+
+## 免费画风锁：开源二次元底模 + 自定义画风 LoRA 槽位 + IP-Adapter 单图风格参考
+
+无需额外付费训练 LoRA，v3 内置「1+2 免费画风锁」方案（均带独立开关，且在 Cell 2 启动自检中自动校验节点与权重完整性）：
+
+1. **开源二次元 SDXL 底模 + 自定义画风 LoRA 槽位（`ENABLE_ANIME_SDXL = True`）**
+   - 自动拉取 `Laxhar/noobai-XL-1.1` 的 `NoobAI-XL-v1.1.safetensors`（约 7.11 GB / 6.62 GiB，标准 `epsilon` 预测 SDXL，开箱即用，兼容主流 Illustrious / NoobAI / SDXL 画风 LoRA），软链至 `ComfyUI/models/checkpoints/NoobAI-XL-v1.1.safetensors`。
+   - 自动创建 `CACHE_ROOT/custom_style_loras`（`drive_cache` 下对应 Google Drive `MyDrive/AI_Models/custom_style_loras`）并软链至 `ComfyUI/models/loras/custom_style_loras`。将匹配底模架构的 `.safetensors` 画风 LoRA 放入该目录，即可在 ComfyUI `LoraLoader` / `LoraLoaderModelOnly` 中直接选择 `custom_style_loras/<文件名>.safetensors`（请勿跨架构混用）。
+2. **单图风格参考 IP-Adapter Plus（`ENABLE_STYLE_REF = True`）**
+   - 自动安装 `cubiq/ComfyUI_IPAdapter_plus`，拉取 SDXL 强力风格适配器 `ip-adapter-plus_sdxl_vit-h.safetensors`（软链至 `ComfyUI/models/ipadapter/`）与官方配套编码器 `CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors`（软链至 `ComfyUI/models/clip_vision/`）。
+   - 在 ComfyUI 中按 `CheckpointLoaderSimple (NoobAI-XL-v1.1)` → `IPAdapterUnifiedLoader (preset="PLUS (high strength)")` → `IPAdapterAdvanced (weight_type="style transfer" 或 "style transfer precise", weight=0.6~0.85)` 接入 1 张画风母图，即可免训练迁移并保持画风、配色与笔触一致。
 
 ---
 
@@ -116,11 +132,18 @@ pwsh -NoProfile -File .\scripts\cloud_studio.ps1 -Mode krea2 `
   -Prompt "thick impasto oil painting of a misty coastal lighthouse at twilight, restrained dark shadows" `
   -OutFile .\krea2_oil.png
 
-# 挂载风格 LoRA（可选：retroanime | softwatercolor | rainywindow | style_reference）
+# 挂载普通风格 LoRA（可选：retroanime | softwatercolor | rainywindow）
 pwsh -NoProfile -File .\scripts\cloud_studio.ps1 -Mode krea2 `
   -Lora softwatercolor -LoraStrength 0.85 -Width 1024 -Height 1280 -Steps 8 `
   -Prompt "softwatercolor style, quiet botanical greenhouse after rain, sunlight beams" `
   -OutFile .\krea2_watercolor.png
+
+# 挂载 style_reference 风格参考 LoRA（必须传 1~3 张参考图，走官方 QwenEditPlus + ModelSamplingFlux 管线；多图建议在 PowerShell 内用 & 直接调用）
+& .\scripts\cloud_studio.ps1 -Mode krea2 `
+  -Lora style_reference -LoraStrength 1.0 -RefImages @('.\style_ref1.png', '.\style_ref2.png') `
+  -Width 1024 -Height 1024 -Steps 8 `
+  -Prompt 'a quiet lakeside cabin at twilight' `
+  -OutFile .\krea2_styleref.png
 ```
 
 ### 4. MiniMax H3-Image 多图融合 / 编辑

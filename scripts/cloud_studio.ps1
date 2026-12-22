@@ -183,7 +183,19 @@ function Get-AvailableModels {
     param([string]$NodeName, [string]$FieldName)
     $raw = Invoke-ComfyCurl -Path "/object_info/$NodeName" -MaxTime 20
     $obj = $raw | ConvertFrom-Json
-    return @($obj.$NodeName.input.required.$FieldName[0])
+    $field = $obj.$NodeName.input.required.$FieldName
+    if ($field -is [System.Array] -and $field.Count -gt 0) {
+        if ($field[0] -eq 'COMBO') {
+            if ($field.Count -gt 1 -and $null -ne $field[1] -and $null -ne $field[1].options) {
+                return @($field[1].options)
+            }
+            return @()
+        }
+        if ($field[0] -is [System.Array]) {
+            return @($field[0])
+        }
+    }
+    return @()
 }
 
 function Pick-MatchingModel {
@@ -251,7 +263,7 @@ if ($Mode -eq 'krea2') {
     if ($Width -le 0) { $Width = 1024 }
     if ($Height -le 0) { $Height = 1024 }
     if ($Steps -le 0) { $Steps = 8 }
-    $unet = Pick-MatchingModel $unets @('krea2_turbo_bf16*', 'krea2_turbo_int8*', 'krea2_turbo_fp8*', 'krea2_*') 'Krea 2'
+    $unet = Pick-MatchingModel $unets @('krea2_turbo_bf16*', 'krea2_turbo_int8*', 'krea2_turbo_fp8*') 'Krea 2 Turbo'
     $clip = Pick-MatchingModel $clips @('qwen3vl_4b_bf16*', 'qwen3vl_4b_*') 'Krea 2 CLIP'
     $vae  = Pick-MatchingModel $vaes  @('qwen_image_vae*') 'Krea 2 VAE'
 
@@ -264,11 +276,44 @@ if ($Mode -eq 'krea2') {
     }
     $graph["3"] = @{ class_type = "CLIPLoader"; inputs = @{ clip_name = $clip; type = "krea2"; device = "default" } }
     $graph["4"] = @{ class_type = "VAELoader"; inputs = @{ vae_name = $vae } }
-    $graph["5"] = @{ class_type = "CLIPTextEncode"; inputs = @{ clip = @("3", 0); text = $Prompt } }
-    $graph["6"] = @{ class_type = "ConditioningZeroOut"; inputs = @{ conditioning = @("5", 0) } }
-    $graph["7"] = @{ class_type = "EmptyLatentImage"; inputs = @{ width = $Width; height = $Height; batch_size = 1 } }
-    $graph["8"] = @{ class_type = "KSampler"; inputs = @{ model = $modelRef; positive = @("5", 0); negative = @("6", 0); latent_image = @("7", 0); seed = $Seed; steps = $Steps; cfg = 1; sampler_name = "euler"; scheduler = "simple"; denoise = 1 } }
-    $graph["9"] = @{ class_type = "VAEDecode"; inputs = @{ samples = @("8", 0); vae = @("4", 0) } }
+
+    if ($Lora -eq 'style_reference') {
+        $styleRefs = @($RefImages | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+        if ($styleRefs.Count -eq 0 -and -not [string]::IsNullOrWhiteSpace($InputImage)) {
+            $styleRefs = @($InputImage)
+        }
+        if ($styleRefs.Count -eq 0) {
+            throw "Krea 2 style_reference 模式必须通过 -RefImages（或 -InputImage）传入 1~3 张风格参考图，不传参考图直接干跑会导致输出异常/彩噪。"
+        }
+        if ($styleRefs.Count -gt 3) {
+            Write-Warning "Krea 2 style_reference 最多支持 3 张参考图，已自动截取前 3 张。"
+            $styleRefs = $styleRefs[0..2]
+        }
+        $graph["11"] = @{ class_type = "ModelSamplingFlux"; inputs = @{ model = $modelRef; max_shift = 1.15; base_shift = 0.5; width = $Width; height = $Height } }
+        $editInputs = @{ clip = @("3", 0); vae = @("4", 0); prompt = $Prompt }
+        for ($i = 0; $i -lt $styleRefs.Count; $i++) {
+            $upName = Upload-ComfyImage $styleRefs[$i]
+            $imgNodeId = "4$i"
+            $graph[$imgNodeId] = @{ class_type = "LoadImage"; inputs = @{ image = $upName } }
+            $editInputs["image$($i + 1)"] = @($imgNodeId, 0)
+        }
+        $graph["5"]  = @{ class_type = "TextEncodeQwenImageEditPlus"; inputs = $editInputs }
+        $graph["51"] = @{ class_type = "FluxKontextMultiReferenceLatentMethod"; inputs = @{ conditioning = @("5", 0); reference_latents_method = "index_timestep_zero" } }
+        $graph["6"]  = @{ class_type = "ConditioningZeroOut"; inputs = @{ conditioning = @("51", 0) } }
+        $graph["7"]  = @{ class_type = "EmptyLatentImage"; inputs = @{ width = $Width; height = $Height; batch_size = 1 } }
+        $graph["81"] = @{ class_type = "CFGGuider"; inputs = @{ model = @("11", 0); positive = @("51", 0); negative = @("6", 0); cfg = 1.0 } }
+        $graph["82"] = @{ class_type = "BasicScheduler"; inputs = @{ model = @("11", 0); scheduler = "simple"; steps = $Steps; denoise = 1.0 } }
+        $graph["83"] = @{ class_type = "KSamplerSelect"; inputs = @{ sampler_name = "euler" } }
+        $graph["84"] = @{ class_type = "RandomNoise"; inputs = @{ noise_seed = $Seed } }
+        $graph["8"]  = @{ class_type = "SamplerCustomAdvanced"; inputs = @{ noise = @("84", 0); guider = @("81", 0); sampler = @("83", 0); sigmas = @("82", 0); latent_image = @("7", 0) } }
+        $graph["9"]  = @{ class_type = "VAEDecode"; inputs = @{ samples = @("8", 0); vae = @("4", 0) } }
+    } else {
+        $graph["5"] = @{ class_type = "CLIPTextEncode"; inputs = @{ clip = @("3", 0); text = $Prompt } }
+        $graph["6"] = @{ class_type = "ConditioningZeroOut"; inputs = @{ conditioning = @("5", 0) } }
+        $graph["7"] = @{ class_type = "EmptyLatentImage"; inputs = @{ width = $Width; height = $Height; batch_size = 1 } }
+        $graph["8"] = @{ class_type = "KSampler"; inputs = @{ model = $modelRef; positive = @("5", 0); negative = @("6", 0); latent_image = @("7", 0); seed = $Seed; steps = $Steps; cfg = 1; sampler_name = "euler"; scheduler = "simple"; denoise = 1 } }
+        $graph["9"] = @{ class_type = "VAEDecode"; inputs = @{ samples = @("8", 0); vae = @("4", 0) } }
+    }
     $imgOutRef = @("9", 0)
     if ($Cutout) {
         $graph["95"] = @{ class_type = "RMBG"; inputs = @{ image = @("9", 0); model = "RMBG-2.0"; sensitivity = 1.0; process_res = 1024; mask_blur = 0; mask_offset = 0; invert_output = $false; background = "Alpha" } }
