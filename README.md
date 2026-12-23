@@ -4,7 +4,7 @@
 
 ## 功能亮点
 
-- **Krea 2**：多画风插画、电影胶片与微缩景观，支持 `retroanime` / `softwatercolor` / `rainywindow` / `style_reference` 风格 LoRA。
+- **Krea 2**：多画风插画、电影胶片与微缩景观，支持官方 `retroanime` / `softwatercolor` / `rainywindow` / `style_reference` 风格 LoRA，以及新增 **12 步原生 1080p 二次元 F4/F1 多 LoRA 配方**（`ENABLE_KREA2_ANIME_LORAS = True` + CLI `-Preset anime_f4` / `anime_f1`）。
 - **MOSS-Image**：无塑料感写实人像与精准中文排版（支持大段中文招牌/海报文字）。
 - **MiniMax H3 全家桶**：
   - `H3-Image`：6 步文生图与多参考图融合编辑；
@@ -71,7 +71,7 @@ comfyui-cloud-studio-v3/
 - `STORAGE_MODE`：`drive_cache`（缓存到 Google Drive `AI_Models/`，重开复用）或 `colab_local_fast`（仅用 Colab 本地高速盘，不强制挂载 Drive）。
 - `FAST_BOOT_SKIP_UPDATE`：设为 `True` 时，若检测到 ComfyUI 与插件的 `.cloud_studio_deps_ok` 标记完整，跳过更新与依赖重装以缩短冷启动耗时。
 - `ENABLE_SAGE_ATTENTION`：可选开启 SageAttention 加速（安装或启动失败会自动回退默认注意力）。
-- 模型与功能开关：`INSTALL_KREA2_TURBO`、`INSTALL_KREA2_STYLE_LORAS`、`INSTALL_MOSS_IMAGE`、`INSTALL_H3_FL2VA`、`INSTALL_H3_REF2VA`、`INSTALL_H3_IMAGE`、`INSTALL_H3_TURBO_LORAS`、`INSTALL_RMBG_CUTOUT`、`ENABLE_UPSCALE`、`ENABLE_VFI_RIFE`、`ENABLE_SEEDVR2`、`ENABLE_ANIME_SDXL`、`ENABLE_STYLE_REF`。
+- 模型与功能开关：`INSTALL_KREA2_TURBO`、`INSTALL_KREA2_STYLE_LORAS`、`ENABLE_KREA2_ANIME_LORAS`、`INSTALL_MOSS_IMAGE`、`INSTALL_H3_FL2VA`、`INSTALL_H3_REF2VA`、`INSTALL_H3_IMAGE`、`INSTALL_H3_TURBO_LORAS`、`INSTALL_RMBG_CUTOUT`、`ENABLE_UPSCALE`、`ENABLE_VFI_RIFE`、`ENABLE_SEEDVR2`、`ENABLE_ANIME_SDXL`、`ENABLE_STYLE_REF`。
 
 ### 3. Cell 2 常用开关
 
@@ -144,7 +144,21 @@ pwsh -NoProfile -File .\scripts\cloud_studio.ps1 -Mode krea2 `
   -Width 1024 -Height 1024 -Steps 8 `
   -Prompt 'a quiet lakeside cabin at twilight' `
   -OutFile .\krea2_styleref.png
+
+# 12 步原生 1080p 二次元 F4（六核华丽插画）/ F1（四核轻快小件利落）多 LoRA 配方
+# 默认 1920x1088、12 steps、CFG 1.0、er_sde + simple；提交前自动校验 6/4 颗 LoRA 是否就位
+pwsh -NoProfile -File .\scripts\cloud_studio.ps1 -Mode krea2 `
+  -Preset anime_f4 `
+  -Prompt "anime illustration, stained glass greenhouse, translucent lace, crystal prism bokeh, golden rim light" `
+  -OutFile .\krea2_anime_f4.png
 ```
+
+> **Krea 2 F4/F1 LoRA 配方目录（`AI_Models/custom_style_loras/krea2/`）**：
+> - 开启 `INSTALL_KREA2_TURBO = True` 且 `ENABLE_KREA2_ANIME_LORAS = True` 时，Cell 1 会自动下载已验证免鉴权公开直链的 **4 颗** LoRA：`tekito_midori_k2_c1-st6000.safetensors`、`z3zz4-k2-5_c1-st6000.safetensors`、`Yoneyama_Mai_Krea2.safetensors`、`Krea2_AnimeColor_NeonCrystalArt.safetensors`。
+> - 另外 **2 颗**暂无免登录公开直链，请自行下载后手动放入 `MyDrive/AI_Models/custom_style_loras/krea2/`：
+>   - `Krea2_Lumen.safetensors`（F4 权重 `0.70` / F1 权重 `0.75`，F4 与 F1 均需要）
+>   - `coria_krea2.safetensors`（F4 权重 `0.28`，仅 F4 需要，F1 可不放）
+> - Cell 2 启动自检会自动统计 F4（`X/6`）与 F1（`Y/4`）的就位数量与缺失清单；提示词建议多写透光材质与强光源，**Turbo `CFG 1.0` 下严禁在正向词中写 `no / without / zero` 类否定词**。
 
 ### 4. MiniMax H3-Image 多图融合 / 编辑
 

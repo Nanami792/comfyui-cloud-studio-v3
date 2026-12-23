@@ -15,6 +15,9 @@
   # 3) Krea 2 复古二次元插画（支持风格 LoRA 与 -Cutout 抠图）
   pwsh -NoProfile -File .\scripts\cloud_studio.ps1 -Mode krea2 -Lora retroanime -Width 1024 -Height 1024 -Steps 8 -Prompt "retro anime illustration, warm dusk light, rooftop garden" -OutFile .\krea2_out.png
 
+  # 3b) Krea 2 12步原生1080p 二次元 F4/F1 多 LoRA 配方（默认 1920x1088, 12 steps, CFG 1.0, er_sde + simple）
+  pwsh -NoProfile -File .\scripts\cloud_studio.ps1 -Mode krea2 -Preset anime_f4 -Prompt "anime illustration, stained glass greenhouse, translucent lace, crystal prism bokeh, golden rim light" -OutFile .\krea2_f4.png
+
   # 4) MiniMax H3-Image 文生图 / 多参考图融合编辑
   pwsh -NoProfile -File .\scripts\cloud_studio.ps1 -Mode h3-image -RefImages @(".\char.png", ".\bg.png") -Width 1280 -Height 704 -Steps 6 -Prompt "将图一人物自然融入图二雨夜街景光影中" -OutFile .\merged.png
 
@@ -68,6 +71,10 @@ param(
     [double]$LoraStrength = 0.85,
 
     [Parameter(Mandatory = $false)]
+    [ValidateSet('', 'anime_f4', 'anime_f1')]
+    [string]$Preset = '',
+
+    [Parameter(Mandatory = $false)]
     [string]$FirstFrame = '',
 
     [Parameter(Mandatory = $false)]
@@ -98,6 +105,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding = $utf8NoBom
+
+if (-not [string]::IsNullOrWhiteSpace($Preset) -and $Mode -ne 'krea2') {
+    throw "-Preset 参数仅支持 -Mode krea2（当前 Mode=$Mode）。"
+}
 
 # 读取或缓存最近一次使用的隧道地址
 $lastServerFile = Join-Path $PSScriptRoot 'last_server.txt'
@@ -207,6 +218,33 @@ function Pick-MatchingModel {
     throw "云端未找到匹配的 $Label 模型（当前可用: $($Available -join ', ')）"
 }
 
+function Resolve-ExactLora {
+    param([string[]]$Available, [string]$FileName)
+    $preferred = "custom_style_loras/krea2/$FileName".ToLowerInvariant()
+    $prefHits = @()
+    $rootHits = @()
+    $otherHits = @()
+    foreach ($item in $Available) {
+        $s = [string]$item
+        $norm = $s.Replace('\', '/')
+        $normLower = $norm.ToLowerInvariant()
+        if ($normLower -eq $preferred) {
+            $prefHits += $s
+        } elseif ($norm.IndexOf('/') -lt 0 -and $norm -ieq $FileName) {
+            $rootHits += $s
+        } elseif ([System.IO.Path]::GetFileName($norm) -ieq $FileName) {
+            $otherHits += $s
+        }
+    }
+    if ($prefHits.Count -eq 1) { return $prefHits[0] }
+    if ($prefHits.Count -gt 1) { throw "在 custom_style_loras/krea2/ 中检测到多个大小写冲突的 LoRA '$FileName'：$($prefHits -join ', ')" }
+    if ($rootHits.Count -eq 1) { return $rootHits[0] }
+    if ($rootHits.Count -gt 1) { throw "在 loras 根目录检测到多个大小写冲突的 LoRA '$FileName'：$($rootHits -join ', ')" }
+    if ($otherHits.Count -eq 1) { return $otherHits[0] }
+    if ($otherHits.Count -gt 1) { throw "在其他子目录检测到多个同名 LoRA '$FileName'，请将其规范放入 AI_Models/custom_style_loras/krea2/ 以消除歧义：$($otherHits -join ', ')" }
+    return $null
+}
+
 function Get-H3FrameLength {
     # MiniMax H3 帧数需满足 frame_count % 17 == 5
     param([double]$Sec)
@@ -260,16 +298,88 @@ $saveNodeId = ''
 $isVideo = $false
 
 if ($Mode -eq 'krea2') {
-    if ($Width -le 0) { $Width = 1024 }
-    if ($Height -le 0) { $Height = 1024 }
-    if ($Steps -le 0) { $Steps = 8 }
+    if (-not [string]::IsNullOrWhiteSpace($Preset) -and -not [string]::IsNullOrWhiteSpace($Lora)) {
+        throw "Krea 2 -Preset ($Preset) 与 -Lora ($Lora) 请勿同时指定。"
+    }
+    $isAnimePreset = $Preset -in @('anime_f4', 'anime_f1')
+    if ($isAnimePreset) {
+        if ($Width -le 0) { $Width = 1920 }
+        if ($Height -le 0) { $Height = 1088 }
+        if ($Steps -le 0) { $Steps = 12 }
+        $kreaCfg = if ($Cfg -gt 0) { $Cfg } else { 1.0 }
+        $kreaSampler = 'er_sde'
+        $kreaScheduler = 'simple'
+        $availSamplers = Get-AvailableModels 'KSampler' 'sampler_name'
+        if ($availSamplers.Count -eq 0) {
+            Write-Warning "无法从云端 /object_info/KSampler 解析可用 sampler_name 列表，跳过 '$kreaSampler' 预检。"
+        } elseif ($availSamplers -cnotcontains $kreaSampler) {
+            throw "云端 ComfyUI 的 KSampler 不支持采样器 '$kreaSampler'（请更新 ComfyUI；当前可用: $($availSamplers -join ', ')）。"
+        }
+        $availSchedulers = Get-AvailableModels 'KSampler' 'scheduler'
+        if ($availSchedulers.Count -eq 0) {
+            Write-Warning "无法从云端 /object_info/KSampler 解析可用 scheduler 列表，跳过 '$kreaScheduler' 预检。"
+        } elseif ($availSchedulers -cnotcontains $kreaScheduler) {
+            throw "云端 ComfyUI 的 KSampler 不支持调度器 '$kreaScheduler'（请更新 ComfyUI；当前可用: $($availSchedulers -join ', ')）。"
+        }
+    } else {
+        if ($Width -le 0) { $Width = 1024 }
+        if ($Height -le 0) { $Height = 1024 }
+        if ($Steps -le 0) { $Steps = 8 }
+        $kreaCfg = 1.0
+        $kreaSampler = 'euler'
+        $kreaScheduler = 'simple'
+    }
     $unet = Pick-MatchingModel $unets @('krea2_turbo_bf16*', 'krea2_turbo_int8*', 'krea2_turbo_fp8*') 'Krea 2 Turbo'
     $clip = Pick-MatchingModel $clips @('qwen3vl_4b_bf16*', 'qwen3vl_4b_*') 'Krea 2 CLIP'
     $vae  = Pick-MatchingModel $vaes  @('qwen_image_vae*') 'Krea 2 VAE'
 
     $graph["1"] = @{ class_type = "UNETLoader"; inputs = @{ unet_name = $unet; weight_dtype = "default" } }
     $modelRef = @("1", 0)
-    if (-not [string]::IsNullOrWhiteSpace($Lora)) {
+    if ($isAnimePreset) {
+        $recipe = if ($Preset -eq 'anime_f4') {
+            @(
+                @{ File = 'Krea2_Lumen.safetensors'; Strength = 0.70 },
+                @{ File = 'tekito_midori_k2_c1-st6000.safetensors'; Strength = 0.42 },
+                @{ File = 'z3zz4-k2-5_c1-st6000.safetensors'; Strength = 0.38 },
+                @{ File = 'coria_krea2.safetensors'; Strength = 0.28 },
+                @{ File = 'Yoneyama_Mai_Krea2.safetensors'; Strength = 0.22 },
+                @{ File = 'Krea2_AnimeColor_NeonCrystalArt.safetensors'; Strength = 0.22 }
+            )
+        } else {
+            @(
+                @{ File = 'Krea2_Lumen.safetensors'; Strength = 0.75 },
+                @{ File = 'tekito_midori_k2_c1-st6000.safetensors'; Strength = 0.40 },
+                @{ File = 'z3zz4-k2-5_c1-st6000.safetensors'; Strength = 0.35 },
+                @{ File = 'Krea2_AnimeColor_NeonCrystalArt.safetensors'; Strength = 0.28 }
+            )
+        }
+        $resolvedChain = @()
+        $missingFiles = @()
+        foreach ($item in $recipe) {
+            $hit = Resolve-ExactLora -Available $loras -FileName $item.File
+            if ($hit) {
+                $resolvedChain += @{ Name = $hit; Strength = $item.Strength }
+            } else {
+                $missingFiles += $item.File
+            }
+        }
+        if ($missingFiles.Count -gt 0) {
+            throw ("Krea 2 预设 '$Preset' 缺少以下 LoRA 文件（共缺 {0} 个）：{1}。请将它们放入 Google Drive 的 AI_Models/custom_style_loras/krea2/ 目录（或 ComfyUI/models/loras/）后重启/刷新 ComfyUI。" -f $missingFiles.Count, ($missingFiles -join ', '))
+        }
+        $loraNodeBase = 20
+        for ($i = 0; $i -lt $resolvedChain.Count; $i++) {
+            $nid = [string]($loraNodeBase + $i)
+            $graph[$nid] = @{
+                class_type = "LoraLoaderModelOnly"
+                inputs     = @{
+                    model          = $modelRef
+                    lora_name      = $resolvedChain[$i].Name
+                    strength_model = [double]$resolvedChain[$i].Strength
+                }
+            }
+            $modelRef = @($nid, 0)
+        }
+    } elseif (-not [string]::IsNullOrWhiteSpace($Lora)) {
         $loraFile = Pick-MatchingModel $loras @("krea2_$Lora*") "Krea 2 LoRA ($Lora)"
         $graph["2"] = @{ class_type = "LoraLoaderModelOnly"; inputs = @{ model = @("1", 0); lora_name = $loraFile; strength_model = $LoraStrength } }
         $modelRef = @("2", 0)
@@ -301,9 +411,9 @@ if ($Mode -eq 'krea2') {
         $graph["51"] = @{ class_type = "FluxKontextMultiReferenceLatentMethod"; inputs = @{ conditioning = @("5", 0); reference_latents_method = "index_timestep_zero" } }
         $graph["6"]  = @{ class_type = "ConditioningZeroOut"; inputs = @{ conditioning = @("51", 0) } }
         $graph["7"]  = @{ class_type = "EmptyLatentImage"; inputs = @{ width = $Width; height = $Height; batch_size = 1 } }
-        $graph["81"] = @{ class_type = "CFGGuider"; inputs = @{ model = @("11", 0); positive = @("51", 0); negative = @("6", 0); cfg = 1.0 } }
-        $graph["82"] = @{ class_type = "BasicScheduler"; inputs = @{ model = @("11", 0); scheduler = "simple"; steps = $Steps; denoise = 1.0 } }
-        $graph["83"] = @{ class_type = "KSamplerSelect"; inputs = @{ sampler_name = "euler" } }
+        $graph["81"] = @{ class_type = "CFGGuider"; inputs = @{ model = @("11", 0); positive = @("51", 0); negative = @("6", 0); cfg = $kreaCfg } }
+        $graph["82"] = @{ class_type = "BasicScheduler"; inputs = @{ model = @("11", 0); scheduler = $kreaScheduler; steps = $Steps; denoise = 1.0 } }
+        $graph["83"] = @{ class_type = "KSamplerSelect"; inputs = @{ sampler_name = $kreaSampler } }
         $graph["84"] = @{ class_type = "RandomNoise"; inputs = @{ noise_seed = $Seed } }
         $graph["8"]  = @{ class_type = "SamplerCustomAdvanced"; inputs = @{ noise = @("84", 0); guider = @("81", 0); sampler = @("83", 0); sigmas = @("82", 0); latent_image = @("7", 0) } }
         $graph["9"]  = @{ class_type = "VAEDecode"; inputs = @{ samples = @("8", 0); vae = @("4", 0) } }
@@ -311,7 +421,7 @@ if ($Mode -eq 'krea2') {
         $graph["5"] = @{ class_type = "CLIPTextEncode"; inputs = @{ clip = @("3", 0); text = $Prompt } }
         $graph["6"] = @{ class_type = "ConditioningZeroOut"; inputs = @{ conditioning = @("5", 0) } }
         $graph["7"] = @{ class_type = "EmptyLatentImage"; inputs = @{ width = $Width; height = $Height; batch_size = 1 } }
-        $graph["8"] = @{ class_type = "KSampler"; inputs = @{ model = $modelRef; positive = @("5", 0); negative = @("6", 0); latent_image = @("7", 0); seed = $Seed; steps = $Steps; cfg = 1; sampler_name = "euler"; scheduler = "simple"; denoise = 1 } }
+        $graph["8"] = @{ class_type = "KSampler"; inputs = @{ model = $modelRef; positive = @("5", 0); negative = @("6", 0); latent_image = @("7", 0); seed = $Seed; steps = $Steps; cfg = $kreaCfg; sampler_name = $kreaSampler; scheduler = $kreaScheduler; denoise = 1 } }
         $graph["9"] = @{ class_type = "VAEDecode"; inputs = @{ samples = @("8", 0); vae = @("4", 0) } }
     }
     $imgOutRef = @("9", 0)
@@ -319,7 +429,8 @@ if ($Mode -eq 'krea2') {
         $graph["95"] = @{ class_type = "RMBG"; inputs = @{ image = @("9", 0); model = "RMBG-2.0"; sensitivity = 1.0; process_res = 1024; mask_blur = 0; mask_offset = 0; invert_output = $false; background = "Alpha" } }
         $imgOutRef = @("95", 0)
     }
-    $graph["10"] = @{ class_type = "SaveImage"; inputs = @{ images = $imgOutRef; filename_prefix = "CloudStudio_Krea2" } }
+    $kreaPrefix = if ($isAnimePreset) { "CloudStudio_Krea2_$Preset" } else { "CloudStudio_Krea2" }
+    $graph["10"] = @{ class_type = "SaveImage"; inputs = @{ images = $imgOutRef; filename_prefix = $kreaPrefix } }
     $saveNodeId = "10"
 }
 elseif ($Mode -eq 'moss') {
