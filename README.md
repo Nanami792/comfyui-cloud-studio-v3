@@ -4,7 +4,7 @@
 
 ## 功能亮点
 
-- **Krea 2**：多画风插画、电影胶片与微缩景观，支持官方 `retroanime` / `softwatercolor` / `rainywindow` / `style_reference` 风格 LoRA，以及新增 **12 步原生 1080p 二次元 F4/F1 多 LoRA 配方**与**酷飒/氛围风格 LoRA**（`ENABLE_KREA2_ANIME_LORAS = True` 自动拉取 10 颗免鉴权公开 LoRA + CLI `-Preset anime_f4` / `anime_f1`）。
+- **Krea 2**：多画风插画、电影胶片与微缩景观，支持官方 `retroanime` / `softwatercolor` / `rainywindow` / `style_reference` 风格 LoRA，以及新增 **12 步原生 1080p 二次元 F4/F1 多 LoRA 配方**与**酷飒/氛围/巨物巨构风格 LoRA**（`ENABLE_KREA2_ANIME_LORAS = True` 自动拉取 13 颗免鉴权公开 LoRA + CLI `-Preset anime_f4` / `anime_f1`）。
 - **MOSS-Image**：无塑料感写实人像与精准中文排版（支持大段中文招牌/海报文字）。
 - **MiniMax H3 全家桶**：
   - `H3-Image`：6 步文生图与多参考图融合编辑；
@@ -154,19 +154,22 @@ pwsh -NoProfile -File .\scripts\cloud_studio.ps1 -Mode krea2 `
 ```
 
 > **Krea 2 社区风格 LoRA 目录（`AI_Models/custom_style_loras/krea2/`）**：
-> - 开启 `INSTALL_KREA2_TURBO = True` 且 `ENABLE_KREA2_ANIME_LORAS = True` 时，Cell 1 会自动下载已验证免鉴权公开直链的 **10 颗** LoRA：
+> - 开启 `INSTALL_KREA2_TURBO = True` 且 `ENABLE_KREA2_ANIME_LORAS = True` 时，Cell 1 会自动下载已验证免鉴权公开直链的 **13 颗** LoRA：
 >   - **F4/F1 二次元配方（4 颗）**：`tekito_midori_k2_c1-st6000.safetensors`、`z3zz4-k2-5_c1-st6000.safetensors`、`Yoneyama_Mai_Krea2.safetensors`、`Krea2_AnimeColor_NeonCrystalArt.safetensors`。
->   - **酷飒 / 氛围风格（6 颗）**：
+>   - **酷飒 / 氛围 / 巨物巨构风格（9 颗）**：
 >     - `Cyberpunk_Edgerunners_Krea2.safetensors`（扳机社锋利赛博风，触发词 `edgrnrs_style`）
 >     - `Steel_Horizons_Mecha_Krea2.safetensors`（硬核机甲/重科幻概念风，无触发词）
 >     - `Krea2Rella_c1-st8000.safetensors`（Rella 唯美强逆光/星尘光斑，无触发词）
 >     - `KREA_MIDJ_1.safetensors`（Midjourney 电影级构图与氛围，无触发词）
 >     - `light_c1-st2000.safetensors`（白艺术光影，低污染控场补光，无触发词）
 >     - `si_(wooupp)_000001000.safetensors`（清淡少女 × 写实都市夜景微梦核，无触发词）
+>     - `VisualSciFiMinimalism_v1_Krea2.safetensors`（极简野兽派巨构科幻、《沙丘》/《银翼杀手2049》体积雾巨塔压迫感，触发词 `Devastator2049`，可搭 `monumental scale, brutalist architecture, volumetric fog`，推荐权重 `0.7–1.2`，甜点 `1.0`）
+>     - `Krea2_BigCities_Colossal.safetensors`（穿云巨城与高空远眺的巨型城市尺度感，触发词 `bgctysint`，推荐权重 `1.0–1.3`）
+>     - `Dystopian_Future_Architecture_Krea2.safetensors`（反乌托邦超巨型摩天楼群与压迫感天际线，触发词 `Dystopian Future`，推荐权重 `0.8–1.25`）
 > - 另外 **2 颗** F4/F1 配方 LoRA 暂无免登录公开直链，请自行下载后手动放入 `MyDrive/AI_Models/custom_style_loras/krea2/`：
 >   - `Krea2_Lumen.safetensors`（F4 权重 `0.70` / F1 权重 `0.75`，F4 与 F1 均需要）
 >   - `coria_krea2.safetensors`（F4 权重 `0.28`，仅 F4 需要，F1 可不放）
-> - Cell 2 启动自检会自动统计 F4（`X/6`）与 F1（`Y/4`）的就位数量与缺失清单，并核验上述 6 颗额外酷飒/氛围风格 LoRA 及 `krea2/` 目录下用户自放 LoRA（如 `Endfield_krea2.safetensors` 等）的就位状态；提示词建议多写透光材质与强光源，**Turbo `CFG 1.0` 下严禁在正向词中写 `no / without / zero` 类否定词**。
+> - Cell 2 启动自检会自动统计 F4（`X/6`）与 F1（`Y/4`）的就位数量与缺失清单，并核验上述 9 颗额外酷飒/氛围/巨物巨构风格 LoRA 及 `krea2/` 目录下用户自放 LoRA（如 `Endfield_krea2.safetensors` 等）的就位状态；提示词建议多写透光材质与强光源，**Turbo `CFG 1.0` 下严禁在正向词中写 `no / without / zero` 类否定词**。
 
 ### 4. MiniMax H3-Image 多图融合 / 编辑
 
