@@ -4,7 +4,7 @@
 
 ## 功能亮点
 
-- **Krea 2**：多画风插画、电影胶片与微缩景观，支持官方 `retroanime` / `softwatercolor` / `rainywindow` / `style_reference` 风格 LoRA，以及新增 **12 步原生 1080p 二次元 F4/F1 多 LoRA 配方**（`ENABLE_KREA2_ANIME_LORAS = True` + CLI `-Preset anime_f4` / `anime_f1`）。
+- **Krea 2**：多画风插画、电影胶片与微缩景观，支持官方 `retroanime` / `softwatercolor` / `rainywindow` / `style_reference` 风格 LoRA，以及新增 **12 步原生 1080p 二次元 F4/F1 多 LoRA 配方**与**酷飒赛博/机甲风格 LoRA**（`ENABLE_KREA2_ANIME_LORAS = True` + CLI `-Preset anime_f4` / `anime_f1`）。
 - **MOSS-Image**：无塑料感写实人像与精准中文排版（支持大段中文招牌/海报文字）。
 - **MiniMax H3 全家桶**：
   - `H3-Image`：6 步文生图与多参考图融合编辑；
@@ -153,12 +153,14 @@ pwsh -NoProfile -File .\scripts\cloud_studio.ps1 -Mode krea2 `
   -OutFile .\krea2_anime_f4.png
 ```
 
-> **Krea 2 F4/F1 LoRA 配方目录（`AI_Models/custom_style_loras/krea2/`）**：
-> - 开启 `INSTALL_KREA2_TURBO = True` 且 `ENABLE_KREA2_ANIME_LORAS = True` 时，Cell 1 会自动下载已验证免鉴权公开直链的 **4 颗** LoRA：`tekito_midori_k2_c1-st6000.safetensors`、`z3zz4-k2-5_c1-st6000.safetensors`、`Yoneyama_Mai_Krea2.safetensors`、`Krea2_AnimeColor_NeonCrystalArt.safetensors`。
-> - 另外 **2 颗**暂无免登录公开直链，请自行下载后手动放入 `MyDrive/AI_Models/custom_style_loras/krea2/`：
+> **Krea 2 社区风格 LoRA 目录（`AI_Models/custom_style_loras/krea2/`）**：
+> - 开启 `INSTALL_KREA2_TURBO = True` 且 `ENABLE_KREA2_ANIME_LORAS = True` 时，Cell 1 会自动下载已验证免鉴权公开直链的 **6 颗** LoRA：
+>   - **F4/F1 二次元配方（4 颗）**：`tekito_midori_k2_c1-st6000.safetensors`、`z3zz4-k2-5_c1-st6000.safetensors`、`Yoneyama_Mai_Krea2.safetensors`、`Krea2_AnimeColor_NeonCrystalArt.safetensors`。
+>   - **酷飒赛博 / 机甲风格（2 颗）**：`Cyberpunk_Edgerunners_Krea2.safetensors`（扳机社锋利赛博风，触发词 `edgrnrs_style`）、`Steel_Horizons_Mecha_Krea2.safetensors`（硬核机甲/重科幻概念风，无需触发词）。
+> - 另外 **2 颗** F4/F1 配方 LoRA 暂无免登录公开直链，请自行下载后手动放入 `MyDrive/AI_Models/custom_style_loras/krea2/`：
 >   - `Krea2_Lumen.safetensors`（F4 权重 `0.70` / F1 权重 `0.75`，F4 与 F1 均需要）
 >   - `coria_krea2.safetensors`（F4 权重 `0.28`，仅 F4 需要，F1 可不放）
-> - Cell 2 启动自检会自动统计 F4（`X/6`）与 F1（`Y/4`）的就位数量与缺失清单；提示词建议多写透光材质与强光源，**Turbo `CFG 1.0` 下严禁在正向词中写 `no / without / zero` 类否定词**。
+> - Cell 2 启动自检会自动统计 F4（`X/6`）与 F1（`Y/4`）的就位数量与缺失清单，并顺带列出 `krea2/` 目录下已发现的额外酷飒风格 LoRA（如 `Cyberpunk_Edgerunners_Krea2.safetensors`、`Steel_Horizons_Mecha_Krea2.safetensors`、`Endfield_krea2.safetensors` 等）；提示词建议多写透光材质与强光源，**Turbo `CFG 1.0` 下严禁在正向词中写 `no / without / zero` 类否定词**。
 
 ### 4. MiniMax H3-Image 多图融合 / 编辑
 
