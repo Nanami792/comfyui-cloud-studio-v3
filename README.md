@@ -64,7 +64,7 @@ comfyui-cloud-studio-v3/
 | :--- | :--- | :--- | :--- | :--- |
 | **L4 (24 GB)** | `L4_24G_QUANT`（优先 FP8 / INT8 / W4A8 量化权重） | `--lowvram --cache-none` | **3B FP8**（约 3.2 GB） | 建议配合客户端默认 `/free` 机制，切换模型前卸载显存；若 Drive 空间紧张，按需关闭暂不用的模型开关。 |
 | **A100 (40 GB)** | `A100_40G_BALANCED`（量化 UNET + FP8/W4A8 CLIP） | `--cache-none` | **7B FP16**（约 15.4 GB） | 兼顾速度与画质，适合跑 Krea 2、MOSS-Image 与 MiniMax H3 768p/704p 视频。 |
-| **A100 (80 GB)** | `A100_80G_FULL`（全量 BF16 权重） | `--cache-lru 1`（可选 `A100_80G_HIGHVRAM`） | **7B FP16**（约 15.4 GB） | 显存充裕，可开启 `HIGHVRAM` 或客户端 `-KeepVram` 显著提速批量出图。 |
+| **A100 (80 GB)** | `A100_80G_FULL`（全量 BF16 权重；Krea 2 默认改用 `int8_convrot + fp8_scaled` 避开 cu130 彩噪 Bug） | `--cache-lru 1`（可选 `A100_80G_HIGHVRAM`） | **7B FP16**（约 15.4 GB） | 显存充裕，可开启 `HIGHVRAM` 或客户端 `-KeepVram` 显著提速批量出图。 |
 
 ### 2. Cell 1 常用开关
 
@@ -228,6 +228,9 @@ pwsh -NoProfile -File .\scripts\cloud_studio.ps1 -Mode status -Proxy "http://127
 
 5. **按需释放 Colab 运行时**  
    - 全部任务完成后建议执行一次 `-Mode free`，并在 Google Colab 右上角断开并删除运行时，避免持续占用计算单元。
+
+6. **Krea 2 在 A100 / `torch + cu130` 下默认避开 `bf16`**  
+   - 在当前 Colab `torch + cu130` 环境下，Krea 2 的 `bf16` 权重容易触发纯彩噪输出；因此 Notebook v3 在 `PRECISION_MODE="auto"`（含 A100）下已默认拉取实测稳定的 `krea2_turbo_int8_convrot.safetensors` + `qwen3vl_4b_fp8_scaled.safetensors`（仅在手动将 `PRECISION_MODE` 设为 `"bf16"` 时才拉取 `bf16`）。客户端 `cloud_studio.ps1` 亦优先匹配 `int8_convrot` / `fp8_scaled`，将 `bf16` 置于兜底最后。
 
 ---
 

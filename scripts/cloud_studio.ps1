@@ -329,8 +329,8 @@ if ($Mode -eq 'krea2') {
         $kreaSampler = 'euler'
         $kreaScheduler = 'simple'
     }
-    $unet = Pick-MatchingModel $unets @('krea2_turbo_bf16*', 'krea2_turbo_int8*', 'krea2_turbo_fp8*') 'Krea 2 Turbo'
-    $clip = Pick-MatchingModel $clips @('qwen3vl_4b_bf16*', 'qwen3vl_4b_*') 'Krea 2 CLIP'
+    $unet = Pick-MatchingModel $unets @('krea2_turbo_int8_convrot*', 'krea2_turbo_fp8_scaled*', 'krea2_turbo_int8*', 'krea2_turbo_fp8*', 'krea2_turbo_bf16*') 'Krea 2 Turbo'
+    $clip = Pick-MatchingModel $clips @('qwen3vl_4b_fp8_scaled*', 'qwen3vl_4b_fp8*', 'qwen3vl_4b_int8*', 'qwen3vl_4b_bf16*', 'qwen3vl_4b_*') 'Krea 2 CLIP'
     $vae  = Pick-MatchingModel $vaes  @('qwen_image_vae*') 'Krea 2 VAE'
 
     $graph["1"] = @{ class_type = "UNETLoader"; inputs = @{ unet_name = $unet; weight_dtype = "default" } }
